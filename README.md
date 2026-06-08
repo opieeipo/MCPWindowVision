@@ -33,17 +33,39 @@ Unity `Editor.log` is found automatically per-OS:
 
 ## Install
 
+**Recommended — [`pipx`](https://pipx.pypa.io)** (cross-platform; isolates the tool in its
+own environment and puts it on your PATH, sidestepping PEP 668
+"externally-managed-environment" errors from system/Homebrew Python):
+
 ```bash
-pip install mcp-window-vision
+pipx install mcp-window-vision
 ```
 
-This installs the `mcp-window-vision` console command.
+Don't have pipx yet? Install it first, then re-run the above:
 
-Verify screen capture works (and that permission is granted):
+```bash
+brew install pipx      # macOS / Linux
+scoop install pipx     # Windows
+pipx ensurepath
+```
+
+<details>
+<summary>Alternative: a plain virtual environment (no pipx)</summary>
+
+```bash
+python3 -m venv ~/.venvs/mcp-window-vision
+~/.venvs/mcp-window-vision/bin/pip install mcp-window-vision
+```
+
+Then use the absolute path `~/.venvs/mcp-window-vision/bin/mcp-window-vision` when
+registering below.
+</details>
+
+Verify capture works (and the OS permission is granted):
 
 ```bash
 mcp-window-vision --selftest
-# -> "capture OK — NNNNN base64 chars"
+# -> "capture OK — NNNNN base64 chars on <OS>"
 ```
 
 ## Use with Claude Code
@@ -67,8 +89,8 @@ claude mcp add window-vision --scope user -- mcp-window-vision
 }
 ```
 
-Restart the session so the client picks up the server. (Before publishing/installing, you
-can point `command` at `python3` with `args: ["/path/to/src/mcp_window_vision/server.py"]`.)
+If `mcp-window-vision` isn't on your PATH (e.g. the plain-venv install above), use its
+absolute path as the `command`. Restart the session so the client picks up the server.
 
 ## Develop
 
