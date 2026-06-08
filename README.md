@@ -1,12 +1,12 @@
 # MCP Window Vision
 
-A tiny, **zero-dependency** [MCP](https://modelcontextprotocol.io) server that gives an AI
-assistant **eyes on your macOS screen** and access to **Unity's Console log** — so an agent
-working on a GUI app (like a Unity project) can *see* the result and *read* the errors
-itself, instead of asking you to screenshot and paste.
+A small, **cross-platform** [MCP](https://modelcontextprotocol.io) server (macOS / Windows /
+Linux) that gives an AI assistant **eyes on your screen** and access to **Unity's Console
+log** — so an agent working on a GUI app (like a Unity project) can *see* the result and
+*read* the errors itself, instead of asking you to screenshot and paste.
 
-Pure Python standard library + macOS's built-in `screencapture` and `sips`. Runs on the
-system Python (3.9+). Nothing to compile, no packages to install for it to run.
+Screenshots use [`mss`](https://pypi.org/project/mss/) + [`Pillow`](https://pypi.org/project/Pillow/)
+(both cross-platform). The MCP transport is pure standard library. Runs on Python 3.9+.
 
 ## Tools
 
@@ -18,10 +18,18 @@ system Python (3.9+). Nothing to compile, no packages to install for it to run.
 
 ## Requirements
 
-- macOS
+- macOS, Windows, or Linux (Linux capture needs X11)
 - Python 3.9+
-- **Screen Recording permission** for whatever process launches the server (your terminal
-  or MCP client): *System Settings → Privacy & Security → Screen Recording*.
+- macOS only: **Screen Recording permission** for whatever process launches the server
+  (your terminal / MCP client): *System Settings → Privacy & Security → Screen Recording*.
+
+Unity `Editor.log` is found automatically per-OS:
+
+| OS | Path |
+|----|------|
+| macOS | `~/Library/Logs/Unity/Editor.log` |
+| Windows | `%LOCALAPPDATA%\Unity\Editor\Editor.log` |
+| Linux | `~/.config/unity3d/Editor.log` |
 
 ## Install
 
@@ -73,8 +81,9 @@ mcp-window-vision --selftest
 
 ## Roadmap
 
-- v1 (this): screen/region capture + Unity log reading.
-- v2: a Unity-side C# bridge for live editor control (run menu items, inspect serialized
+- v0.1: macOS screen/region capture + Unity log reading.
+- v0.2 (current): cross-platform (macOS / Windows / Linux) via `mss` + `Pillow`.
+- next: a Unity-side C# bridge for live editor control (run menu items, inspect serialized
   references, enter/exit Play) — closing the loop fully.
 
 ## License

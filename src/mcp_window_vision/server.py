@@ -1,32 +1,31 @@
 #!/usr/bin/env python3
-"""MCP Window Vision — a tiny, zero-dependency MCP server (stdio / JSON-RPC).
+"""MCP Window Vision — cross-platform MCP stdio server (JSON-RPC).
 
-Gives an AI assistant eyes on a macOS machine plus access to Unity's Console log:
+Gives an AI assistant eyes on the screen plus Unity's Console log, on
+macOS / Windows / Linux:
 
-  - capture_screen      : screenshot the main display (downscaled PNG)
+  - capture_screen      : screenshot the primary monitor (downscaled PNG)
   - capture_region      : screenshot a rectangle {x, y, w, h}
-  - read_unity_console  : tail Unity's Editor.log (optionally filtered)
+  - read_unity_console  : tail Unity's Editor.log (path resolved per-OS)
 
-Pure standard library + macOS's built-in ``screencapture`` and ``sips``. No third-party
-dependencies, so it runs on the system Python (3.9+).
-
-macOS: the process that runs this (your terminal / the MCP client) needs Screen Recording
-permission — System Settings > Privacy & Security > Screen Recording.
+Screenshots use ``mss`` + ``Pillow`` (both cross-platform). Capturing the screen
+requires the OS's screen-recording permission where applicable (macOS; Linux needs
+X11). The MCP transport itself is pure standard library.
 """
 from __future__ import annotations
 
 import base64
+import io
 import json
 import os
-import subprocess
+import platform
 import sys
-import tempfile
 
 __all__ = ["main"]
 
 PROTOCOL_VERSION = "2024-11-05"
-SERVER_INFO = {"name": "mcp-window-vision", "version": "0.1.0"}
-UNITY_LOG = os.path.expanduser("~/Library/Logs/Unity/Editor.log")
+VERSION = "0.2.0"
+SERVER_INFO = {"name": "mcp-window-vision", "version": VERSION}
 MAX_DIM = 1600  # downscale the longest side; keeps screenshots token-light
 
 
@@ -34,36 +33,43 @@ def _log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
-def _capture(extra):
-    """screencapture into a temp file, downscale with sips, return base64 PNG."""
-    fd, path = tempfile.mkstemp(suffix=".png", prefix="mwv_")
-    os.close(fd)
+def _unity_log_path():
+    """Default Unity Editor.log location for the current OS."""
+    sysname = platform.system()
+    if sysname == "Darwin":
+        return os.path.expanduser("~/Library/Logs/Unity/Editor.log")
+    if sysname == "Windows":
+        base = os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local")
+        return os.path.join(base, "Unity", "Editor", "Editor.log")
+    # Linux / other
+    return os.path.expanduser("~/.config/unity3d/Editor.log")
+
+
+def _capture(region=None):
+    """Grab the primary monitor (or a region dict) and return a base64 PNG."""
     try:
-        r = subprocess.run(
-            ["screencapture", "-x", "-t", "png", *extra, path], capture_output=True
-        )
-        if r.returncode != 0 or not os.path.exists(path) or os.path.getsize(path) == 0:
-            raise RuntimeError(
-                "screencapture failed — grant Screen Recording permission to your "
-                "terminal / MCP client (System Settings > Privacy & Security > Screen "
-                "Recording). " + r.stderr.decode("utf-8", "ignore")
-            )
-        subprocess.run(["sips", "-Z", str(MAX_DIM), path], capture_output=True)
-        with open(path, "rb") as f:
-            return base64.b64encode(f.read()).decode("ascii")
-    finally:
-        try:
-            os.remove(path)
-        except OSError:
-            pass
+        import mss
+        from PIL import Image
+    except ImportError as e:  # pragma: no cover
+        raise RuntimeError(f"screenshot dependencies missing ({e}); run: pip install mss Pillow")
+
+    with mss.mss() as sct:
+        monitor = sct.monitors[1] if region is None else region  # monitors[1] = primary
+        shot = sct.grab(monitor)
+
+    img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+    img.thumbnail((MAX_DIM, MAX_DIM))  # cap longest side, preserve aspect
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
 TOOLS = [
     {
         "name": "capture_screen",
         "description": (
-            "Take a screenshot of the main display (downscaled) and return it as a PNG "
-            "image. Use this to SEE the Unity editor, Game view, Inspector, etc."
+            "Take a screenshot of the primary monitor (downscaled) and return it as a "
+            "PNG image. Use this to SEE the Unity editor, Game view, Inspector, etc."
         ),
         "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
@@ -87,7 +93,7 @@ TOOLS = [
         "description": (
             "Read the tail of Unity's Editor.log (Console output: Debug.Log, errors, "
             "compile messages). Args: lines (default 120), filter (optional, "
-            "case-insensitive substring)."
+            "case-insensitive substring). Log path is resolved per-OS."
         ),
         "inputSchema": {
             "type": "object",
@@ -103,17 +109,20 @@ TOOLS = [
 
 def _call(name, args):
     if name == "capture_screen":
-        return {"content": [{"type": "image", "data": _capture([]), "mimeType": "image/png"}]}
+        return {"content": [{"type": "image", "data": _capture(), "mimeType": "image/png"}]}
     if name == "capture_region":
-        x, y, w, h = (int(args[k]) for k in ("x", "y", "w", "h"))
-        b64 = _capture(["-R", f"{x},{y},{w},{h}"])
-        return {"content": [{"type": "image", "data": b64, "mimeType": "image/png"}]}
+        region = {
+            "left": int(args["x"]), "top": int(args["y"]),
+            "width": int(args["w"]), "height": int(args["h"]),
+        }
+        return {"content": [{"type": "image", "data": _capture(region), "mimeType": "image/png"}]}
     if name == "read_unity_console":
+        path = _unity_log_path()
         n = int(args.get("lines", 120))
         filt = (args.get("filter") or "").lower()
-        if not os.path.exists(UNITY_LOG):
-            return {"content": [{"type": "text", "text": f"Unity log not found at {UNITY_LOG}"}]}
-        with open(UNITY_LOG, "r", errors="ignore") as f:
+        if not os.path.exists(path):
+            return {"content": [{"type": "text", "text": f"Unity log not found at {path}"}]}
+        with open(path, "r", errors="ignore") as f:
             lines = f.readlines()[-n:]
         if filt:
             lines = [ln for ln in lines if filt in ln.lower()]
@@ -129,11 +138,11 @@ def _send(msg):
 def main():
     """Run the stdio MCP server (or a quick capture self-test with --selftest)."""
     if "--selftest" in sys.argv:
-        b64 = _capture([])
-        print(f"capture OK — {len(b64)} base64 chars")
+        b64 = _capture()
+        print(f"capture OK — {len(b64)} base64 chars on {platform.system()}")
         return
 
-    _log("mcp-window-vision ready")
+    _log(f"mcp-window-vision {VERSION} ready on {platform.system()}")
     for line in sys.stdin:
         line = line.strip()
         if not line:
