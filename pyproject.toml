@@ -1,0 +1,31 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "mcp-window-vision"
+version = "0.1.0"
+description = "Zero-dependency MCP server giving AI assistants screen vision and Unity Console-log access on macOS."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Matthew Frazier" }]
+keywords = ["mcp", "model-context-protocol", "screenshot", "vision", "unity", "macos"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: MacOS",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+]
+dependencies = []
+
+[project.scripts]
+mcp-window-vision = "mcp_window_vision.server:main"
+
+[project.urls]
+Homepage = "https://github.com/opieeipo/MCPWindowVision"
+Issues = "https://github.com/opieeipo/MCPWindowVision/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_window_vision"]

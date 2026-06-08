@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# OS
+.DS_Store
+._*
+
+# temp captures (should live in /tmp, but just in case)
+mwv_*.png
